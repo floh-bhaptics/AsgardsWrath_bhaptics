@@ -15,7 +15,7 @@
 local APP_ID  = "6b27bc04454db579825238bc"
 local API_KEY = "GQomSgnM5TGcyUSTwTZv"
 
-local MOD_VERSION = "0.4.1"  -- keep in sync with the release tag (v0.4.1)
+local MOD_VERSION = "0.4.3"  -- keep in sync with the release tag (v0.4.3)
 local MOD_TAG     = "[AsgardsWrath_bhaptics] "
 local DEBUG       = true     -- true: log effects, state changes and timing. Set to false for a release!
 
@@ -38,6 +38,7 @@ local THROW_SPEED    = 250     -- hand speed in cm/s that makes letting go a thr
 local THROW_AT_SLOT  = 400     -- same with the hand at a holster, e.g. over the shoulder
 local EXPLOSION_RANGE = 2500   -- how far away an explosion can be felt, in cm
 local ENEMY_RANGE    = 500     -- how far away an enemy that hits or is blocked can be, in cm
+local TELEPORT_DISTANCE = 300  -- moving so far between two passes is a teleport, in cm
 local TRACK_MS       = 30000   -- how long a thrown weapon is watched
 
 local LOW_HEALTH     = 0.25    -- heartbeat below this share of the maximum health
@@ -81,7 +82,7 @@ do
         IsGameThread = function() return func(true) == true end
         IsGameThread()      -- finds the main thread, which takes a moment
     else
-        Log("WARNING: Could not load game_thread.dll. The game might crash now and then.")
+        Log("WARNING: Could not load game_thread.dll. The game might crash now and then, or not close completely.")
     end
 end
 
@@ -255,6 +256,7 @@ local mode, modeSince, announced          -- announced: god or mortal, whichever
 local health, launched, companion, questNotify
 local lastDeath, convertAt, hurtAt, stompAt, launchAt, launchAngle, holsterAt
 local hands, weapons, drawn, ailments, units, shakes, lootNotes, dashing, stomping, causer, statusAt, watched
+local place, placeAt, dashAt, climbAt
 
 local function ResetState()
     mode, modeSince, announced = nil, NONE, nil
@@ -262,6 +264,7 @@ local function ResetState()
     convertAt, hurtAt, stompAt, launchAt, launchAngle = NONE, NONE, NONE, NONE, nil
     holsterAt = NONE
     dashing, stomping, causer = nil, nil, nil
+    place, placeAt, dashAt, climbAt = nil, NONE, NONE, NONE
     lootNotes, statusAt = {}, {}
     hands    = { L = { slotAt = NONE }, R = { slotAt = NONE } }   -- item, squeeze, convert, slot, slotAt, positions
     weapons  = {}       -- path -> state of a weapon that is or was in a hand
@@ -444,7 +447,30 @@ local function AilmentTick(player)
     end
 end
 
--- ─── Dash and stomp ───────────────────────────────────────────────────────────
+-- ─── Teleport, dash and stomp ─────────────────────────────────────────────────
+
+-- The game moves the player to another place in the same level. Nothing in the game tells
+-- about that, so it is whenever the player is suddenly somewhere else.
+local function TeleportTick(player)
+    local now = NowMs()
+    if Value(player, "bIsClimbing") == true then climbAt = now end      -- the game helps at the top
+    local last, pause = place, now - placeAt
+    place, placeAt = LocationOf(player), now
+    -- The menu and changing between god and mortal move the player, too
+    if mode ~= MODE_MORTAL and mode ~= MODE_GOD or now - modeSince < MODE_QUIET_MS then place = nil end
+    if last == nil or place == nil then return end
+
+    local distance = Difference(place, last)
+    -- Someone who is moving gets further when the game stutters
+    if distance < TELEPORT_DISTANCE + math.min(pause, 1000) then return end
+    -- Walking by teleport, if it is turned on in the game's settings
+    local walking = Value(player, "bIsMoveTeleportCoolDownActive") == true
+        or Value(player, "bIsMoveTeleportInterpActive") == true
+    local reason = not Settled() and "level has just loaded" or now - lastDeath < 15000 and "death"
+        or now - climbAt < 1000 and "climbing" or now - dashAt < 500 and "dash" or walking and "walking"
+    Debug("Moved %.0f cm within %.0f ms%s", distance, pause, reason and ", no teleport: " .. reason or "")
+    if not reason and not Throttled("Teleport", 1000) then Effect("Teleport") end
+end
 
 local function MoveTick(player)
     local dash = Call(player, "IsPlayerDashActive") == true
@@ -454,6 +480,7 @@ local function MoveTick(player)
         Effect("Dash", 1.0, velocity and VestAngle(player, velocity.X, velocity.Y))
     end
     dashing = dash
+    if dash then dashAt = NowMs() end
 
     -- The mortal stomps on the ground
     local avatar = Prop(player, "ModelAvatar")
@@ -977,16 +1004,25 @@ end
 -- Values that might tell about effects that are missing or wrong.
 -- Logged whenever they change, with DEBUG = true.
 
-local WATCH_PLAYER = [[
+-- Splits a list of names once and keeps the names. They must never be put together again
+-- and again: UE4SS remembers where a property name is in memory, but not that Lua throws
+-- unused text away. After a while, that crashes the game (UE4SS 3.0.1, to_const_wstring).
+local function Names(text)
+    local names = {}
+    for name in text:gmatch("%S+") do names[#names + 1] = name end
+    return names
+end
+
+local WATCH_PLAYER = Names [[
     PlayerStamina PlayerDashMode CurrentPendingCompanionCommand MouthAttachItem ActiveBattle
     bIsPlayerInCombatOld bIsLoadingScenePending bIsSlowmoActive bIsInventorySpaceActive bIsGameMenuActive
     bIsDelayedPostQuestNotifyActive PostQuestNotifyPopup bIsClimbing
 ]]
-local WATCH_HAND = [[
+local WATCH_HAND = Names [[
     bIsHandDamageSupressActive bIsGroundSmashSwingStarted bIsGroundSmashStarted LiftedItem
     AnimalConvertVFX pendingItemAttach InventorySelection RegisterThrowableWeapon bIsHandFreezeActive
 ]]
-local WATCH_WEAPON = "PerfectParryResult OverlappingEnemy bIsWeaponActionStarted weaponActionIndex bIsAttackBuffActive"
+local WATCH_WEAPON = { "PerfectParryResult", "OverlappingEnemy", "bIsWeaponActionStarted", "weaponActionIndex", "bIsAttackBuffActive" }
 
 local function Report(key, value, text)
     local entry = watched[key]
@@ -1005,7 +1041,7 @@ end
 
 local function Watch(label, obj, names)
     if obj == nil then return end
-    for name in names:gmatch("%S+") do
+    for _, name in ipairs(names) do
         local ran, value = pcall(function() return obj[name] end)
         if ran then
             if type(value) == "number" then
@@ -1141,6 +1177,7 @@ local function Tick()
         end
         Part("Mode",       ModeTick, player)
         Part("Move",       MoveTick, player)
+        Part("Teleport",   TeleportTick, player)
         Part("Left hand",  HandTick, player, "L")
         Part("Right hand", HandTick, player, "R")
         Part("Watch weapons", WatchWeapons, player)

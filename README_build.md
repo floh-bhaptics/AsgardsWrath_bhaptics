@@ -26,6 +26,7 @@ Intensity is 1.0 and there is no direction unless noted. `_l/r` means two events
 | `crush_l/r` | Animal or enemy crushed in the hand | |
 | `convert` | Animal turned into a warrior | |
 | `companion` | Companion appears | |
+| `teleport` | The game moves the player to another place in the same level | |
 | `travel` | Leaving a level or loading space appears, not after a death | |
 | `questcomplete` | Main or side quest completed | |
 | `loot` | Item goes into the inventory | |
@@ -47,9 +48,13 @@ The mod has no hooks. It reads the player, the hands and the weapons in them abo
 
 **Worker threads:** in UE4SS 3.0.1, `ExecuteInGameThread` runs its callback at the next `ProcessEvent` call, and Unreal also makes those in worker threads, e.g. for animations. `lib\game_thread.dll` (source: `native\game_thread.c`) tells which thread it is, and the mod tries again if it is the wrong one. The `Timing` lines in the log show how often that happens.
 
+**Closing the game:** UE4SS 3.0.1 can keep the game from ending after quitting. `game_thread.dll` ends the process then, see the comment in `native\game_thread.c`.
+
 `configure_ue4ss.ps1` turns off the hooks of UE4SS itself and its sample mods. It keeps the original files as `*.bak`.
 
 **Searching for objects** (`StaticFindObject`, `FindFirstOf`) takes up to 50 ms in a level, which drops several frames. The mod does it only at the start, for the local player, and reaches everything else from there.
+
+**Property names** have to be fixed text in the code or in a table that stays. UE4SS 3.0.1 remembers the memory address of every name that is used as `object[name]`, and reads it again later. If the name was put together (`"Left" .. x`, `gmatch`, ...) and Lua has thrown it away by then, the game crashes after some minutes.
 
 **Arrays:** never read an index outside of `1..GetArrayNum()`. UE4SS 3.0.1 makes the array of the game longer in that case.
 
