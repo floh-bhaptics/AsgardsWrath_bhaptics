@@ -16,4 +16,6 @@ This is for the first game on PC (Rift store), not for Asgard's Wrath 2 on Quest
 - **Weapons:** throwing and catching, special attacks, bows, crossbows and staffs
 - **Holsters:** hips and shoulders, drawing and putting away
 - **God mode:** becoming god or mortal, crushing, turning animals into warriors
+- **Movement:** dashing, stomping, being teleported
+- **Surroundings:** explosions and earthquakes nearby
 - **Adventure:** summoning a companion, traveling with the map, completing quests, collecting loot

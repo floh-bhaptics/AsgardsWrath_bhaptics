@@ -15,9 +15,10 @@
 local APP_ID  = "6b27bc04454db579825238bc"
 local API_KEY = "GQomSgnM5TGcyUSTwTZv"
 
-local MOD_VERSION = "0.4.3"  -- keep in sync with the release tag (v0.4.3)
+local MOD_VERSION = "0.5.0"  -- keep in sync with the release tag (v0.5.0)
 local MOD_TAG     = "[AsgardsWrath_bhaptics] "
 local DEBUG       = true     -- true: log effects, state changes and timing. Set to false for a release!
+local WATCH       = false    -- true: also log many values of the game, to find new effects. Takes more time, needs DEBUG
 
 -- ─── Tuning ───────────────────────────────────────────────────────────────────
 
@@ -763,7 +764,7 @@ local function OnRelease(player, side, hand, item, speed, selected)
             Effect("Holster" .. slot)
         elseif selected then
             if not Throttled("Loot", 500) then Effect("Loot") end
-        elseif speed > THROW_SPEED and not Throttled("Throw" .. side, 500) then
+        elseif speed > THROW_SPEED and not hand.fixed and not Throttled("Throw" .. side, 500) then
             Effect("Throw_" .. side)
         end
     elseif mode == MODE_GOD and (hand.squeeze or 0) > CRUSH_SQUEEZE and speed < THROW_SPEED then
@@ -801,7 +802,12 @@ local function HandTick(player, side)
         elseif old ~= nil and item == nil then
             OnRelease(player, side, hand, old, speed, hand.selected == true)
         end
-        if item ~= nil then OnGrab(player, side, hand, item) end
+        if item ~= nil then
+            -- Chests, doors, levers and ladders can be grabbed, but not thrown
+            hand.fixed = Value(itemObj, "m_maxTurnAngle") ~= nil
+                or Value(itemObj, "bApplyRotationOnTeleportDown") ~= nil
+            OnGrab(player, side, hand, item)
+        end
     end
     hand.selected = Prop(obj, "InventorySelection") ~= nil
     if item ~= nil and weapons[item] ~= nil then
@@ -1002,7 +1008,7 @@ end
 
 -- ─── Debug log ────────────────────────────────────────────────────────────────
 -- Values that might tell about effects that are missing or wrong.
--- Logged whenever they change, with DEBUG = true.
+-- Logged whenever they change, with DEBUG and WATCH = true.
 
 -- Splits a list of names once and keeps the names. They must never be put together again
 -- and again: UE4SS remembers where a property name is in memory, but not that Lua throws
@@ -1060,7 +1066,7 @@ end
 
 -- Quick values of the weapons, at every pass
 local function WatchWeapons(player)
-    if not DEBUG then return end
+    if not (DEBUG and WATCH) then return end
     for side, hand in pairs(hands) do
         local weapon = hand.item and weapons[hand.item]
         if weapon and weapon.held then Watch("Weapon " .. side, weapon.held, WATCH_WEAPON) end
@@ -1068,7 +1074,7 @@ local function WatchWeapons(player)
 end
 
 local function WatchTick(player)
-    if not DEBUG then return end
+    if not (DEBUG and WATCH) then return end
     for side, name in pairs(HAND_NAMES) do Watch("Hand " .. side, Prop(player, name), WATCH_HAND) end
     Watch("Player", player, WATCH_PLAYER)
     local game = Prop(player, "Mode")

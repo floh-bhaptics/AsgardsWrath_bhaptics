@@ -19,7 +19,7 @@ Intensity is 1.0 and there is no direction unless noted. `_l/r` means two events
 | `meleehit_l/r` | Held weapon or fist hits an enemy, or a swung weapon is stopped by something | |
 | `block_l/r` | An enemy attack or projectile is stopped, or something hits the shield | |
 | `parry_l/r` | Perfect parry, on top of `block` | |
-| `throw_l/r`, `catch_l/r` | Anything thrown as a mortal, weapon called back into the hand | |
+| `throw_l/r`, `catch_l/r` | Anything thrown as a mortal, but not chests, doors, levers and ladders, weapon called back into the hand | |
 | `special_l/r` | Special attack of axe, smuggler's sword or giant's fist activated or switched | |
 | `shoot_l/r` | Bow, crossbow or staff fired, every hand that holds it | |
 | `godmode`, `mortalmode` | Becoming god, becoming mortal | |
@@ -48,7 +48,7 @@ The mod has no hooks. It reads the player, the hands and the weapons in them abo
 
 **Worker threads:** in UE4SS 3.0.1, `ExecuteInGameThread` runs its callback at the next `ProcessEvent` call, and Unreal also makes those in worker threads, e.g. for animations. `lib\game_thread.dll` (source: `native\game_thread.c`) tells which thread it is, and the mod tries again if it is the wrong one. The `Timing` lines in the log show how often that happens.
 
-**Closing the game:** UE4SS 3.0.1 can keep the game from ending after quitting. `game_thread.dll` ends the process then, see the comment in `native\game_thread.c`.
+**Closing the game:** UE4SS 3.0.1 can keep the game from ending after quitting. `game_thread.dll` tries to end the process then, see the comment in `native\game_thread.c`. So far this hasn't helped in the real game: the console window stayed open.
 
 `configure_ue4ss.ps1` turns off the hooks of UE4SS itself and its sample mods. It keeps the original files as `*.bak`.
 
@@ -77,7 +77,7 @@ For a release:
 
 ## Debugging
 
-With `DEBUG = true`, effects, changed values and the time needed per pass (`Timing`) are written to `Win64\UE4SS.log`. Lines with `Watch` are values that might tell about effects that can't be detected yet. A value that changes very often is muted for a while.
+With `DEBUG = true`, effects, changed values and the time needed per pass (`Timing`) are written to `Win64\UE4SS.log`. With `WATCH = true` as well, there are also lines with `Watch`. These are values that might tell about effects that can't be detected yet. A value that changes very often is muted for a while.
 
 Without `APP_ID` and `API_KEY`, the mod only logs its effects and doesn't connect to the bHaptics Player.
 
