@@ -9,11 +9,11 @@ This is for the first game on PC (Rift store), not for Asgard's Wrath 2 on Quest
 3. Start the bHaptics Player, then the game. There should be a heartbeat on startup to show you that the mod is working.
 
 ## Supported effects
-- **Damage:** hits and knockbacks with direction, explosions nearby, death
+- **Damage:** hits and knockbacks with direction, death
 - **Health:** heartbeat at low health, healing
 - **Status effects:** fire, ice, shock, poison, bleeding, binding, curse
 - **Melee:** hitting, blocking, perfect parries
-- **Weapons:** throwing and catching, special attacks, bows, crossbows and staffs, stomp
+- **Weapons:** throwing and catching, special attacks, bows, crossbows and staffs
 - **Holsters:** hips and shoulders, drawing and putting away
-- **God mode:** becoming god or mortal, the golden wave, crushing and slapping, turning animals into warriors
+- **God mode:** becoming god or mortal, crushing, turning animals into warriors
 - **Adventure:** summoning a companion, traveling with the map, completing quests, collecting loot

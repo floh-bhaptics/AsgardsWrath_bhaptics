@@ -25,6 +25,8 @@ if (Test-Path "$GameWin64\WrathGame-Win64-Shipping.exe") {
     Copy-Item $modFiles $modDir -Force
     Write-Host "Deployed to $modDir"
 
+    & "$repo\ue4ss\configure_ue4ss.ps1" -GameWin64 $GameWin64
+
     $modsTxt = "$GameWin64\Mods\mods.txt"
     if (Test-Path $modsTxt) {
         $lines = @(Get-Content $modsTxt)   # @() keeps a one-line file as an array
@@ -49,11 +51,12 @@ if (Test-Path "$GameWin64\WrathGame-Win64-Shipping.exe") {
 $releaseDir = "$repo\release"
 $stage      = "$releaseDir\stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Force "$stage\scripts", "$stage\lib" | Out-Null
+New-Item -ItemType Directory -Force "$stage\scripts", "$stage\lib", "$stage\ue4ss" | Out-Null
 
 Copy-Item "$repo\scripts\main.lua"         "$stage\scripts\"
 Copy-Item "$repo\lib\bhaptics_library.dll" "$stage\lib\"
 Copy-Item "$repo\lib\bhaptics_wrapper.dll" "$stage\lib\"
+Copy-Item "$repo\ue4ss\configure_ue4ss.ps1" "$stage\ue4ss\"
 Copy-Item "$repo\Install.bat"              "$stage\"
 Copy-Item "$repo\README.md"                "$stage\"
 

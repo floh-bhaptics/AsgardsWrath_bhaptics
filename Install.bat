@@ -87,6 +87,11 @@ copy /Y "%~dp0scripts\main.lua"         "!MOD_DIR!\" > nul
 copy /Y "%~dp0lib\bhaptics_library.dll" "!MOD_DIR!\" > nul
 copy /Y "%~dp0lib\bhaptics_wrapper.dll" "!MOD_DIR!\" > nul
 
+:: Settings that UE4SS needs for this game
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ue4ss\configure_ue4ss.ps1" -GameWin64 "!GAME_DIR!"
+if errorlevel 1 echo WARNING: UE4SS could not be configured, the game may freeze.
+echo.
+
 echo Mod files copied.
 echo.
 
