@@ -17,7 +17,7 @@ local API_KEY = "GQomSgnM5TGcyUSTwTZv"
 
 local MOD_VERSION = "0.5.0"  -- keep in sync with the release tag (v0.5.0)
 local MOD_TAG     = "[AsgardsWrath_bhaptics] "
-local DEBUG       = true     -- true: log effects, state changes and timing. Set to false for a release!
+local DEBUG       = false     -- true: log effects, state changes and timing. Set to false for a release!
 local WATCH       = false    -- true: also log many values of the game, to find new effects. Takes more time, needs DEBUG
 
 -- ─── Tuning ───────────────────────────────────────────────────────────────────
