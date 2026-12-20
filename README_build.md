@@ -29,7 +29,7 @@ Intensity is 1.0 and there is no direction unless noted. `_l/r` means two events
 | `travel` | Leaving a level or loading space appears, not after a death | |
 | `questcomplete` | Main or side quest completed | |
 | `loot` | Item goes into the inventory | |
-| `explosionnearby` | The camera shakes, but not from a hit on the player | 0.5 for light shakes |
+| `explosionnearby` | The camera shakes, but not from a hit on the player, or a barrel explodes and hits an enemy | 0.5 for light shakes, 0.3 - 1.0 by distance for barrels |
 | `godhit_l/r` | God hits an enemy with the hand | |
 | `stomp` | God smashes the hand on the ground, mortal stomps | |
 | `dash` | Mortal dashes | angle of the movement |
@@ -44,6 +44,8 @@ The mod has no hooks. It reads the player, the hands and the weapons in them abo
 - As soon as there is one hook on a blueprint function, UE4SS 3.0.1 looks up the full name of every blueprint function that the game calls. On Unreal 4.19 that includes all calls between blueprints. Version 0.1.0 worked like that and froze the game on the calibration screen.
 - Hooks on native functions (`/Script/...`) that are called by blueprints don't get the right parameters.
 - `LoopAsync` and `ExecuteWithDelay` run in their own thread, but Lua isn't thread-safe. Each pass asks for the next one when it is done, so only one thread uses Lua at a time; a hook or a `LoopAsync` would break that.
+
+**Worker threads:** in UE4SS 3.0.1, `ExecuteInGameThread` runs its callback at the next `ProcessEvent` call, and Unreal also makes those in worker threads, e.g. for animations. `lib\game_thread.dll` (source: `native\game_thread.c`) tells which thread it is, and the mod tries again if it is the wrong one. The `Timing` lines in the log show how often that happens.
 
 `configure_ue4ss.ps1` turns off the hooks of UE4SS itself and its sample mods. It keeps the original files as `*.bak`.
 

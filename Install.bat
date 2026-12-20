@@ -86,6 +86,7 @@ if not exist "!MOD_DIR!" mkdir "!MOD_DIR!"
 copy /Y "%~dp0scripts\main.lua"         "!MOD_DIR!\" > nul
 copy /Y "%~dp0lib\bhaptics_library.dll" "!MOD_DIR!\" > nul
 copy /Y "%~dp0lib\bhaptics_wrapper.dll" "!MOD_DIR!\" > nul
+copy /Y "%~dp0lib\game_thread.dll" "!MOD_DIR!\" > nul
 
 :: Settings that UE4SS needs for this game
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ue4ss\configure_ue4ss.ps1" -GameWin64 "!GAME_DIR!"

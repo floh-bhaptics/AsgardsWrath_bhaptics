@@ -15,7 +15,7 @@
 local APP_ID  = "6b27bc04454db579825238bc"
 local API_KEY = "GQomSgnM5TGcyUSTwTZv"
 
-local MOD_VERSION = "0.4.0"  -- keep in sync with the release tag (v0.4.0)
+local MOD_VERSION = "0.4.1"  -- keep in sync with the release tag (v0.4.1)
 local MOD_TAG     = "[AsgardsWrath_bhaptics] "
 local DEBUG       = true     -- true: log effects, state changes and timing. Set to false for a release!
 
@@ -34,8 +34,9 @@ local SETTLE_MS      = 4000    -- nothing plays right after a level has loaded
 local MODE_QUIET_MS  = 1000    -- no weapon effects this soon after switching between god and mortal
 local HOLSTER_MS     = 300     -- how long ago the hand may have been at the holster
 local SWING_MS       = 250     -- a contact this soon after a swing is a hit, otherwise a block
-local THROW_SPEED    = 150     -- hand speed in cm/s that makes letting go a throw
+local THROW_SPEED    = 250     -- hand speed in cm/s that makes letting go a throw
 local THROW_AT_SLOT  = 400     -- same with the hand at a holster, e.g. over the shoulder
+local EXPLOSION_RANGE = 2500   -- how far away an explosion can be felt, in cm
 local ENEMY_RANGE    = 500     -- how far away an enemy that hits or is blocked can be, in cm
 local TRACK_MS       = 30000   -- how long a thrown weapon is watched
 
@@ -69,6 +70,19 @@ if not ok then
     Log("ERROR: Could not load bhaptics_wrapper.dll")
     Log(tostring(bhaptics))
     return
+end
+
+-- Tells if this is the game's main thread. See native\game_thread.c for the odd way to call it.
+local IsGameThread
+do
+    local path = package.searchpath("game_thread", package.cpath)
+    local func = path and package.loadlib(path, "is_game_thread")
+    if func then
+        IsGameThread = function() return func(true) == true end
+        IsGameThread()      -- finds the main thread, which takes a moment
+    else
+        Log("WARNING: Could not load game_thread.dll. The game might crash now and then.")
+    end
 end
 
 local LOG_ONLY = APP_ID == "" or API_KEY == ""
@@ -239,13 +253,14 @@ local playerAddress         -- a level that is loaded again has a new player wit
 local playerPath, playerSince, playerPasses, ready = nil, 0, 0, false
 local mode, modeSince, announced          -- announced: god or mortal, whichever had its effect last
 local health, launched, companion, questNotify
-local lastDeath, convertAt, hurtAt, stompAt, launchAt, launchAngle
+local lastDeath, convertAt, hurtAt, stompAt, launchAt, launchAngle, holsterAt
 local hands, weapons, drawn, ailments, units, shakes, lootNotes, dashing, stomping, causer, statusAt, watched
 
 local function ResetState()
     mode, modeSince, announced = nil, NONE, nil
     health, launched, companion, questNotify = nil, nil, nil, nil
     convertAt, hurtAt, stompAt, launchAt, launchAngle = NONE, NONE, NONE, NONE, nil
+    holsterAt = NONE
     dashing, stomping, causer = nil, nil, nil
     lootNotes, statusAt = {}, {}
     hands    = { L = { slotAt = NONE }, R = { slotAt = NONE } }   -- item, squeeze, convert, slot, slotAt, positions
@@ -717,6 +732,7 @@ local function OnRelease(player, side, hand, item, speed, selected)
     if not Settled() or NowMs() - modeSince < MODE_QUIET_MS then return end
     if mode == MODE_MORTAL then
         if slot ~= nil and speed < THROW_AT_SLOT then
+            holsterAt = NowMs()
             Effect("Holster" .. slot)
         elseif selected then
             if not Throttled("Loot", 500) then Effect("Loot") end
@@ -820,10 +836,21 @@ local function OnUnitGuarded(unit)
     if best ~= nil then Contact(best, "enemy guard") end
 end
 
+-- A barrel that hits at least one enemy. The camera doesn't shake then.
+local function Explosion(player, location)
+    local from = LocationOf(player)
+    local distance = from and location and Difference(from, location) or EXPLOSION_RANGE / 2
+    Debug("Explosion at %.0f cm", distance)
+    if distance < EXPLOSION_RANGE and Settled() and not Throttled("Shake", 500) then
+        Effect("ExplosionNearby", 1.0 - 0.7 * distance / EXPLOSION_RANGE)
+    end
+end
+
 -- maybe: only the health is lower, which can be fire or poison as well
-local function OnUnitHit(unit, maybe)
+local function OnUnitHit(player, unit, maybe)
     local source = Prop(unit, "CurrentDamageCauser")
     local address = source and AddressOf(source)
+    if address ~= nil and address == AddressOf(unit) then return end    -- burning, for example
     Debug("%s was hit by %s", ShortName(unit), source and ShortName(source) or "unknown")
     if address == nil then return end
     for _, weapon in pairs(weapons) do
@@ -833,6 +860,13 @@ local function OnUnitHit(unit, maybe)
             return
         end
     end
+    if ShortName(source):find("Explosive", 1, true) and Value(source, "ThrowState") == nil then
+        Explosion(player, LocationOf(source) or LocationOf(unit))
+        return
+    end
+    -- The giant's fist is worn and not held, so it only knows its hand
+    local worn = Value(source, "ThrowState") ~= THROW_THROWN and Prop(source, "WeaponHand")
+    if worn then address = AddressOf(worn) end
     for side, hand in pairs(hands) do
         if hand.address == address and not maybe and Settled() and not Throttled("Punch" .. side, HIT_PAUSE_MS) then
             if mode == MODE_GOD then
@@ -861,9 +895,9 @@ local function UnitTick(player)
             if state == UNIT_GUARD_REACT then OnUnitGuarded(unit) end
         end
         if since < old.since - 0.1 then
-            OnUnitHit(unit)
+            OnUnitHit(player, unit)
         elseif life and old.life and life < old.life then
-            OnUnitHit(unit, true)
+            OnUnitHit(player, unit, true)
         end
     end
     Each(game, "UnitList", Check)
@@ -887,8 +921,8 @@ local function ShakeTick(player)
         if shakes ~= nil and not shakes[address] then
             local name, scale = ShortName(shake), Value(shake, "ShakeScale") or 1
             Debug("Camera shake %s, scale %.2f", name, scale)
-            -- The game also shakes the camera when the player is hit or stomps
-            local own = (name:find("Generic", 1, true) and NowMs() - hurtAt < 300) or NowMs() - stompAt < 800
+            -- The game also shakes the camera when the player is hit (Generic) or stomps
+            local own = name:find("Generic", 1, true) or NowMs() - stompAt < 800
             if Settled() and not own and not Throttled("Shake", 500) then
                 Effect("ExplosionNearby", name:find("Light", 1, true) and 0.5 or 1.0)
             end
@@ -913,7 +947,8 @@ local function LootTick(player)
             local runs = timer ~= note.timer or number ~= note.number
             if runs and not note.active then
                 Debug("Loot note %d: timer %.2f, number %s", i, timer, tostring(number))
-                if Settled() and not Throttled("Loot", 500) then Effect("Loot") end
+                -- There is also a note for a weapon that is put into a holster
+                if Settled() and NowMs() - holsterAt > 700 and not Throttled("Loot", 500) then Effect("Loot") end
             end
             note.timer, note.number, note.active = timer, number, runs
         end
@@ -1088,6 +1123,7 @@ local function Connect()
 end
 
 local passes, busyMs, statsAt, slowestMs = 0, 0, NowMs(), 0
+local wrongThread, rightThread = 0, false
 
 local function Tick()
     local start = NowMs()
@@ -1124,9 +1160,9 @@ local function Tick()
     passes, busyMs = passes + 1, busyMs + NowMs() - start
     slowestMs = math.max(slowestMs, NowMs() - start)
     if DEBUG and start - statsAt > 10000 then
-        Debug("Timing: %.1f passes per second, %.2f ms each, slowest %.1f ms",
-            passes * 1000 / (start - statsAt), busyMs / passes, slowestMs)
-        passes, busyMs, statsAt, slowestMs = 0, 0, start, 0
+        Debug("Timing: %.1f passes per second, %.2f ms each, slowest %.1f ms, %d in a wrong thread",
+            passes * 1000 / (start - statsAt), busyMs / passes, slowestMs, wrongThread)
+        passes, busyMs, statsAt, slowestMs, wrongThread = 0, 0, start, 0, 0
     end
 end
 
@@ -1150,6 +1186,19 @@ local function Pass()
     -- Next() is still finishing in the other thread if the game was very quick
     local spins = 0
     while not started and spins < 1000000 do spins = spins + 1 end
+
+    -- ExecuteInGameThread() can also end up in one of Unreal's worker threads, where
+    -- using game objects can crash the game. Try again then.
+    if IsGameThread ~= nil and not IsGameThread() then
+        wrongThread = wrongThread + 1
+        if not rightThread and wrongThread > 2000 then
+            Log("WARNING: The game thread was not recognized, going on without the check.")
+            IsGameThread = nil
+        end
+        ExecuteWithDelay(1, Next)
+        return
+    end
+    rightThread = true
     Part("Main loop", Tick)
     ExecuteWithDelay(PAUSE_MS, Next)
 end

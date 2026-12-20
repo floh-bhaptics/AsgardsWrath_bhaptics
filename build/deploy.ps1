@@ -14,7 +14,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $modFiles = @(
     "$repo\scripts\main.lua",
     "$repo\lib\bhaptics_library.dll",
-    "$repo\lib\bhaptics_wrapper.dll"
+    "$repo\lib\bhaptics_wrapper.dll",
+    "$repo\lib\game_thread.dll"
 )
 
 # -- 1) Deploy into the game --------------------------------------------------
@@ -56,6 +57,7 @@ New-Item -ItemType Directory -Force "$stage\scripts", "$stage\lib", "$stage\ue4s
 Copy-Item "$repo\scripts\main.lua"         "$stage\scripts\"
 Copy-Item "$repo\lib\bhaptics_library.dll" "$stage\lib\"
 Copy-Item "$repo\lib\bhaptics_wrapper.dll" "$stage\lib\"
+Copy-Item "$repo\lib\game_thread.dll"      "$stage\lib\"
 Copy-Item "$repo\ue4ss\configure_ue4ss.ps1" "$stage\ue4ss\"
 Copy-Item "$repo\Install.bat"              "$stage\"
 Copy-Item "$repo\README.md"                "$stage\"
